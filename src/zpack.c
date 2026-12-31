@@ -8,7 +8,7 @@
 
 #define PROG_ORG (1)
 
-const char *OPTSTRING = "o:O:cpDxqh";
+const char *OPTSTRING = "o:O:cpDxbqh";
 
 const struct option OPTIONS[] = {
   { "output",   required_argument, NULL, 'o' },
@@ -17,6 +17,7 @@ const struct option OPTIONS[] = {
   { "payload",  no_argument,       NULL, 'p' },
   { "decode",   no_argument,       NULL, 'D' },
   { "ext-copy", no_argument,       NULL, 'x' },
+  { "bits",     no_argument,       NULL, 'b' },
   { "quiet",    no_argument,       NULL, 'q' },
   { "help",     no_argument,       NULL, 'h' },
   { NULL,       0,                 NULL,  0  }
@@ -31,6 +32,7 @@ static void usage(const char *argv0) {
    "  -p --payload                    Write out just the payload\n"
    "  -D --decode                     Assume packed input and decompress\n"
    "  -x --ext-copy                   Extend copy length by 1 (min of 2)\n"
+   "  -b --bits                       Write per-block cost map to <output>.bits\n"
    "  -q --quiet                      Print only error messages\n"
    "  -h --help                       Display this help and exit\n",
    argv0);
@@ -122,6 +124,7 @@ int main(int argc, char *argv[]) {
   const zpack_stub *stub = NULL;
   static unsigned char out[DATA_MAX];
   zpack_stats stats;
+  FILE *bits = NULL;
   /* Parse the parameters */
   output = NULL;
   input = NULL;
@@ -153,6 +156,10 @@ int main(int argc, char *argv[]) {
         flags |= MOD_EXT_CPY;
         break;
       }
+      case 'b' : {
+        flags |= MOD_BITS;
+        break;
+      }
       case 'q' : {
         flags |= MOD_QUIET;
         break;
@@ -169,7 +176,7 @@ int main(int argc, char *argv[]) {
     usage(argv[0]);
     return EXIT_FAILURE;
   }
-  if (input == NULL && output == NULL) {
+  if (input == NULL && output == NULL && !(flags & MOD_BITS)) {
     fprintf(stderr, "Output -o <program> is required!\n\n");
     usage(argv[0]);
     return EXIT_FAILURE;
@@ -190,8 +197,23 @@ int main(int argc, char *argv[]) {
   /* Load the data */
   size = load(input, in, DATA_MAX);
 
+  /* --bits: open <output>.bits (or stdout when no -o) for the cost map */
+  if (flags & MOD_BITS) {
+    if (output != NULL) {
+      static char name[1024];
+      char *dot;
+      strcpy(name, output);
+      dot = strrchr(name, '.');
+      if (dot != NULL && strchr(dot, '/') == NULL) *dot = '\0';
+      strcat(name, ".bits");
+      bits = fopen(name, "w");
+      ZPACK_ERROR(bits == NULL, ("Unable to open bits file '%s'", name));
+    }
+    else bits = stdout;
+  }
+
   if (flags & MOD_DECODE) {
-    if (flags & MOD_PAYLOAD) decompress(out, in, size, &stats, flags);
+    if (flags & MOD_PAYLOAD) decompress(out, in, size, &stats, flags, bits);
     else {
       /* Read the origin */
       origin = *(short *)&in[PROG_ORG];
@@ -200,12 +222,12 @@ int main(int argc, char *argv[]) {
       /* Print origin */
       fprintf(stderr, "Program org: 0x%x\n", origin);
       /* Skip over stub */
-      decompress(out, in + stub->size, size - stub->size, &stats, flags);
+      decompress(out, in + stub->size, size - stub->size, &stats, flags, bits);
     }
   }
   else {
     static unsigned char dec[DATA_MAX];
-    decompress(dec, out, compress(out, in, size, flags), &stats, flags);
+    decompress(dec, out, compress(out, in, size, flags), &stats, flags, bits);
 
     /* Test decoded payload matches input */
     ZPACK_ERROR(size != stats.size,
@@ -243,5 +265,6 @@ int main(int argc, char *argv[]) {
       store(output, buf, len);
     }
   }
+  if (bits != NULL && bits != stdout) fclose(bits);
   return EXIT_SUCCESS;
 }

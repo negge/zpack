@@ -1,6 +1,7 @@
 #ifndef _INTERNAL_H
 #define _INTERNAL_H
 
+#include <stdio.h>
 #include <stdlib.h>
 
 #define ZPACK_LOG(err) zpack_log err
@@ -50,12 +51,13 @@ struct zpack_stats {
 #define MOD_PAYLOAD (0x1)
 #define MOD_DECODE  (0x2)
 #define MOD_EXT_CPY (0x4)
+#define MOD_BITS    (0x8)
 #define MOD_QUIET   (0x10)
 
 int compress(unsigned char *const out, const unsigned char *const in,
  const int size, const int flags);
 
 void decompress(unsigned char *const out, const unsigned char *const in,
- const int size, zpack_stats *stats, const int flags);
+ const int size, zpack_stats *stats, const int flags, FILE *fp);
 
 #endif

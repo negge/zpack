@@ -21,6 +21,7 @@ Options:
   -c --check                      Compress stdin and print statistics
   -p --payload                    Write out just the payload
   -D --decode                     Assume packed input and decompress
+  -b --bits                       Write per-block cost map to <output>.bits
   -h --help                       Display this help and exit
 ```
 
@@ -98,6 +99,29 @@ Encoded size: 1604 bits
 Packed ratio: 201/709 (28.35%)
 Decoded size: 709 (bytes)
 Binary ratio: 254/709 (35.83%)
+```
+
+# Cost map
+
+Passing `-b --bits` writes a `.bits` file with one line per compressed block:
+
+```
+L <pos> <n> <bits>         literal: n raw bytes at pos
+C <pos> <n> <bits> <off>   copy:    n bytes at pos, read from pos - off
+U <pos> <n> <bits> <off>   update:  same as copy with coded offset
+```
+
+A trailing `# <size> <bits> <packed>` line gives the totals.
+
+```
+$ zpack -b -O 0x500 -o zlogo.com logo.com
+$ cat zlogo.bits
+L 0 10 87
+C 10 10 8 1
+L 20 1 10
+C 21 2 4 1
+...
+# 709 1604 201
 ```
 
 # Acknowledgments
