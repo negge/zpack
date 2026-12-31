@@ -18,7 +18,6 @@ typedef struct entry_t entry_t;
 struct entry_t {
   /* Initialized to input data */
   unsigned char byte;
-  int last;
 
   /* best cost literal pass through, given offset */
   cost_t lit[MAX_OFFSET];
@@ -58,6 +57,8 @@ static int msb(int v) {
 static void compute(entry_t *const tbl, const int size, const int flags) {
   int p, o, i;
   int ext = !!(flags & MOD_EXT_CPY);
+  /* Incremental match length per offset, updated as p walks backward */
+  static int mlen[MAX_OFFSET];
   /* Set initial costs to very large value */
   for (p = 0; p < size; p++) for (o = 0; o < MAX_OFFSET; o++) {
     tbl[p].lit[o].bits = tbl[p].cpy[o].bits = LARGE_COST;
@@ -65,6 +66,7 @@ static void compute(entry_t *const tbl, const int size, const int flags) {
   /* Initialize last node to real EOF costs */
   for (o = 0; o < MAX_OFFSET; o++) {
     tbl[size].lit[o].bits = tbl[size].cpy[o].bits = EOF_COST;
+    mlen[o] = 0;
   }
 
   /* For each position consider cost with both literal and copy blocks */
@@ -84,21 +86,24 @@ static void compute(entry_t *const tbl, const int size, const int flags) {
     for (o = 0; o < MAX_OFFSET; o++) cbest[o].bits = LARGE_COST;
     /* Best update block */
     ubest.bits = LARGE_COST;
-    /* Walk backwards to each previous instance of the byte */
-    for (i = tbl[p].last; i >= 0 && p - i <= MAX_OFFSET; i = tbl[i].last) {
-      int off = p - i - 1; /* MAX_OFFSET is EOF in decoder, so subtract 1 */
-      int len = ext;
-      while (p + len < size && tbl[p + len].byte == tbl[i + len].byte) {
-        int cont;
-        len++;
-        cont = tbl[p + len].lit[off].bits;
-        update(&cbest[off], len, off, LIT, CPY_COST(0, len - ext) + cont);
-        update(&ubest,      len, off, LIT, CPY_COST(1, len - ext) + cont);
+    /* Consider a copy at each offset whose source byte matches here */
+    for (o = 0; o < MAX_OFFSET; o++) {
+      int src = p - o - 1; /* MAX_OFFSET is EOF in decoder, so subtract 1 */
+      int cm, coded;
+      if (src >= 0 && tbl[p].byte == tbl[src].byte) mlen[o]++;
+      else { mlen[o] = 0; continue; }
+      /* Copy length can be 1 to cm, consider each length. */
+      cm = mlen[o] - ext;
+      for (coded = 1; coded <= cm; coded++) {
+        int len = coded + ext;
+        int cont = tbl[p + len].lit[o].bits;
+        update(&cbest[o], len, o, LIT, CPY_COST(0, coded) + cont);
+        update(&ubest,    len, o, LIT, CPY_COST(1, coded) + cont);
         /* OK to skip literal block if next copy updates offset */
-        if (off != tbl[p + len].cpy[off].off) {
-          cont = tbl[p + len].cpy[off].bits;
-          update(&cbest[off], len, off, CPY, CPY_COST(0, len - ext) + cont);
-          update(&ubest,      len, off, CPY, CPY_COST(1, len - ext) + cont);
+        if (o != tbl[p + len].cpy[o].off) {
+          cont = tbl[p + len].cpy[o].bits;
+          update(&cbest[o], len, o, CPY, CPY_COST(0, coded) + cont);
+          update(&ubest,    len, o, CPY, CPY_COST(1, coded) + cont);
         }
       }
     }
@@ -201,13 +206,8 @@ static int pack(unsigned char *const out, const entry_t *const tbl,
 int compress(unsigned char *const out, const unsigned char *const in,
  const int size, const int flags) {
   static entry_t tbl[DATA_MAX + 1];
-  int p, i;
-  for (p = 0; p < size; p++) {
-    tbl[p].byte = in[p];
-    /* Find the last position this byte was seen */
-    for (i = p - 1; i >= 0 && tbl[i].byte != tbl[p].byte; i--);
-    tbl[p].last = i;
-  }
+  int p;
+  for (p = 0; p < size; p++) tbl[p].byte = in[p];
   compute(tbl, size, flags);
   return pack(out, tbl, size, flags);
 }
