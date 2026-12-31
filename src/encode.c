@@ -97,9 +97,13 @@ static void compute(entry_t *const tbl, const int size, const int flags) {
     }
     /* Cost to code literal */
     for (i = 1; i <= size - p; i++) {
+      int worst = 0;
       for (o = 0; o < MAX_OFFSET; o++) {
         update(&tbl[p].lit[o], i, o, CPY, LIT_COST(i) + tbl[p + i].cpy[o].bits);
+        if (tbl[p].lit[o].bits > worst) worst = tbl[p].lit[o].bits;
       }
+      /* Stop when cost to encode next longer literally does not modify DP */
+      if (LIT_COST(i + 1) > worst) break;
     }
   }
   if (!(flags & MOD_QUIET)) fprintf(stderr, "\n");
