@@ -89,12 +89,14 @@ static void compute(entry_t *const tbl, const int size, const int flags) {
     /* Consider a copy at each offset whose source byte matches here */
     for (o = 0; o < MAX_OFFSET; o++) {
       int src = p - o - 1; /* MAX_OFFSET is EOF in decoder, so subtract 1 */
-      int cm, coded;
+      int cm, lo;
       if (src >= 0 && tbl[p].byte == tbl[src].byte) mlen[o]++;
       else { mlen[o] = 0; continue; }
-      /* Copy length can be 1 to cm, consider each length. */
+      /* Copy length can be 1 to cm, consider just Elias-gamma brackets */
       cm = mlen[o] - ext;
-      for (coded = 1; coded <= cm; coded++) {
+      for (lo = 1; lo <= cm; lo <<= 1) {
+        int top = (lo << 1) - 1;
+        int coded = top < cm ? top : cm;
         int len = coded + ext;
         int cont = tbl[p + len].lit[o].bits;
         update(&cbest[o], len, o, LIT, CPY_COST(0, coded) + cont);
