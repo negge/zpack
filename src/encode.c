@@ -57,6 +57,7 @@ static int msb(int v) {
 
 static void compute(entry_t *const tbl, const int size, const int flags) {
   int p, o, i;
+  int ext = !!(flags & MOD_EXT_CPY);
   /* Set initial costs to very large value */
   for (p = 0; p < size; p++) for (o = 0; o < MAX_OFFSET; o++) {
     tbl[p].lit[o].bits = tbl[p].cpy[o].bits = LARGE_COST;
@@ -86,7 +87,6 @@ static void compute(entry_t *const tbl, const int size, const int flags) {
     /* Walk backwards to each previous instance of the byte */
     for (i = tbl[p].last; i >= 0 && p - i <= MAX_OFFSET; i = tbl[i].last) {
       int off = p - i - 1; /* MAX_OFFSET is EOF in decoder, so subtract 1 */
-      int ext = !!(flags & MOD_EXT_CPY);
       int len = ext;
       while (p + len < size && tbl[p + len].byte == tbl[i + len].byte) {
         int cont;
