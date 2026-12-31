@@ -68,6 +68,8 @@ static void compute(entry_t *const tbl, const int size, const int flags) {
 
   /* For each position consider cost with both literal and copy blocks */
   for (p = size - 1; p >= 0; p--) {
+    static cost_t cbest[MAX_OFFSET];
+    static cost_t ubest;
 
     if (!(flags & MOD_QUIET)) {
       /* Print progress bar */
@@ -77,23 +79,35 @@ static void compute(entry_t *const tbl, const int size, const int flags) {
       fprintf(stderr, "] %0.2f%%\r", (1 - (float)p/size)*100);
     }
 
+    /* Best copy block given the current offset */
+    for (o = 0; o < MAX_OFFSET; o++) cbest[o].bits = LARGE_COST;
+    /* Best update block */
+    ubest.bits = LARGE_COST;
     /* Walk backwards to each previous instance of the byte */
     for (i = tbl[p].last; i >= 0 && p - i <= MAX_OFFSET; i = tbl[i].last) {
       int off = p - i - 1; /* MAX_OFFSET is EOF in decoder, so subtract 1 */
       int ext = !!(flags & MOD_EXT_CPY);
       int len = ext;
       while (p + len < size && tbl[p + len].byte == tbl[i + len].byte) {
+        int cont;
         len++;
-        for (o = 0; o < MAX_OFFSET; o++) {
-          update(&tbl[p].cpy[o], len, off, LIT,
-           CPY_COST(off != o, len - ext) + tbl[p + len].lit[off].bits);
-          /* OK to skip literal block if next copy updates offset */
-          if (off != tbl[p + len].cpy[off].off) {
-            update(&tbl[p].cpy[o], len, off, CPY,
-             CPY_COST(off != o, len - ext) + tbl[p + len].cpy[off].bits);
-          }
+        cont = tbl[p + len].lit[off].bits;
+        update(&cbest[off], len, off, LIT, CPY_COST(0, len - ext) + cont);
+        update(&ubest,      len, off, LIT, CPY_COST(1, len - ext) + cont);
+        /* OK to skip literal block if next copy updates offset */
+        if (off != tbl[p + len].cpy[off].off) {
+          cont = tbl[p + len].cpy[off].bits;
+          update(&cbest[off], len, off, CPY, CPY_COST(0, len - ext) + cont);
+          update(&ubest,      len, off, CPY, CPY_COST(1, len - ext) + cont);
         }
       }
+    }
+    for (o = 0; o < MAX_OFFSET; o++) {
+      /* If both are equal, bias toward the longer length run */
+      if (cbest[o].bits < ubest.bits ||
+       (cbest[o].bits == ubest.bits && cbest[o].len >= ubest.len))
+        tbl[p].cpy[o] = cbest[o];
+      else tbl[p].cpy[o] = ubest;
     }
     /* Cost to code literal */
     for (i = 1; i <= size - p; i++) {
