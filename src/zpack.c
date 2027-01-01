@@ -122,7 +122,8 @@ int main(int argc, char *argv[]) {
   short origin;
   int flags;
   const zpack_stub *stub = NULL;
-  static unsigned char out[DATA_MAX];
+  /* Incompressible data will be slightly larger than input */
+  static unsigned char out[DATA_MAX + 8];
   zpack_stats stats;
   FILE *bits = NULL;
   /* Parse the parameters */
