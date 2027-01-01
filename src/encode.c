@@ -209,9 +209,12 @@ static int pack(unsigned char *const out, const entry_t *const tbl,
 
 int compress(unsigned char *const out, const unsigned char *const in,
  const int size, const int flags) {
-  static entry_t tbl[DATA_MAX + 1];
-  int p;
+  entry_t *tbl = calloc(size + 1, sizeof(entry_t));
+  int p, ret;
+  ZPACK_ERROR(!tbl, ("Out of memory allocating %i table entries", size + 1));
   for (p = 0; p < size; p++) tbl[p].byte = in[p];
   compute(tbl, size, flags);
-  return pack(out, tbl, size, flags);
+  ret = pack(out, tbl, size, flags);
+  free(tbl);
+  return ret;
 }
