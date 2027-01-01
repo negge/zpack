@@ -35,8 +35,9 @@ static int elias_cost(int len) {
 #define LIT_COST(len) (1 + 8*(len) + elias_cost(len))
 #define CPY_COST(off, len) (1 + 8*(off) + elias_cost(len))
 
-#define LARGE_COST (16*1024*8) /* Assume all packed files are < 16kB */
 #define EOF_COST (1 + 8)
+/* Exceeds the cost of encoding DATA_MAX as single literal */
+#define LARGE_COST (8*DATA_MAX + 64)
 
 static void update(cost_t *const c, const int len, const int off,
  const block_t next, const int bits) {
