@@ -17,7 +17,8 @@
 
 void zpack_log(const char *fmt, ...);
 
-#define DATA_MAX (20*1024)
+/* Largest size of a valid DOS COM file */
+#define DATA_MAX (64*1024 - 256 - 2)
 
 typedef struct zpack_stub zpack_stub;
 
