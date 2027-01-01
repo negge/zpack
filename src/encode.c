@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <stdint.h>
 #include "internal.h"
 
 #define MAX_OFFSET (255)
@@ -7,10 +8,10 @@
 typedef struct cost_t cost_t;
 
 struct cost_t {
-  int bits;
-  int len;
-  int off;
-  block_t next;
+  uint32_t bits;  /* cost in bits, <= LARGE_COST */
+  uint16_t len;   /* block length, <= DATA_MAX */
+  uint8_t off;    /* offset, <= MAX_OFFSET - 1 */
+  uint8_t next;   /* block_t of the following block (LIT/CPY) */
 };
 
 typedef struct entry_t entry_t;
